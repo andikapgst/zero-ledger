@@ -150,3 +150,51 @@ export const WALLET_TYPES = [
   { value: 'e-wallet',   label: 'E-Wallet',   icon: 'Smartphone' },
   { value: 'investment', label: 'Investment', icon: 'TrendingUp' },
 ];
+
+// ── Payday Cycle Helpers (default payday: 21st of each month) ──────────
+const PAYDAY_STORAGE_KEY = 'zl_payday_day';
+
+export function getPaydayDay() {
+  const saved = parseInt(localStorage.getItem(PAYDAY_STORAGE_KEY), 10);
+  return Number.isFinite(saved) && saved >= 1 && saved <= 28 ? saved : 21;
+}
+
+export function setPaydayDay(day) {
+  const clamped = Math.max(1, Math.min(28, parseInt(day, 10) || 21));
+  localStorage.setItem(PAYDAY_STORAGE_KEY, String(clamped));
+  return clamped;
+}
+
+export function getBudgetCycle(referenceDate = new Date(), paydayDay = getPaydayDay()) {
+  const ref = new Date(referenceDate);
+  const year = ref.getFullYear();
+  const month = ref.getMonth();
+  const date = ref.getDate();
+
+  let start;
+  let end;
+  if (paydayDay === 1) {
+    start = new Date(year, month, 1, 0, 0, 0, 0);
+    end = new Date(year, month + 1, 0, 23, 59, 59, 999);
+  } else if (date >= paydayDay) {
+    start = new Date(year, month, paydayDay, 0, 0, 0, 0);
+    end = new Date(year, month + 1, paydayDay - 1, 23, 59, 59, 999);
+  } else {
+    start = new Date(year, month - 1, paydayDay, 0, 0, 0, 0);
+    end = new Date(year, month, paydayDay - 1, 23, 59, 59, 999);
+  }
+
+  const cycleKey = getYearMonth(start);
+  const fmt = (d) =>
+    d.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+  const label = `${fmt(start)} – ${fmt(end)} ${end.getFullYear()}`;
+
+  return { start, end, cycleKey, label, paydayDay };
+}
+
+export function isDateInCycle(txDate, cycle) {
+  if (!txDate || !cycle) return false;
+  const d = txDate?.toDate ? txDate.toDate() : new Date(txDate);
+  if (isNaN(d.getTime())) return false;
+  return d >= cycle.start && d <= cycle.end;
+}

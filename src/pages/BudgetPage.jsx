@@ -14,8 +14,10 @@ import { useTransactionModal } from '../contexts/TransactionModalContext';
 import { getBudgets, getTransactions } from '../lib/firebase';
 import {
   formatRupiah,
-  formatDate,
-  getYearMonth,
+  getBudgetCycle,
+  isDateInCycle,
+  getPaydayDay,
+  setPaydayDay,
   ZERO_BASED_EXPENSES,
 } from '../lib/utils';
 import CategoryIcon from '../components/transaction/CategoryIcon';
@@ -27,13 +29,23 @@ export default function BudgetPage() {
   const { refreshTrigger } = useTransactionModal();
 
   const [selectedDate, setSelectedDate] = useState(new Date());
+  const [paydayDay, setPaydayDayState]  = useState(() => getPaydayDay());
   const [budgets, setBudgets]           = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading]           = useState(true);
   const [modalOpen, setModalOpen]       = useState(false);
 
-  const currentYearMonth = getYearMonth(selectedDate);
-  const monthLabel = formatDate(selectedDate, 'month');
+  const cycle = useMemo(
+    () => getBudgetCycle(selectedDate, paydayDay),
+    [selectedDate, paydayDay]
+  );
+  const currentYearMonth = cycle.cycleKey;
+  const monthLabel = cycle.label;
+
+  const handlePaydayChange = (e) => {
+    const updated = setPaydayDay(e.target.value);
+    setPaydayDayState(updated);
+  };
 
   const fetchData = async () => {
     if (!user) return;
@@ -43,7 +55,18 @@ export default function BudgetPage() {
         getBudgets(user.uid, currentYearMonth),
         getTransactions(user.uid, { limitCount: 400 }),
       ]);
-      setBudgets(bList);
+      const templateKey = `zl_budget_template_${user.uid}`;
+      if (bList.length > 0) {
+        localStorage.setItem(templateKey, JSON.stringify(bList));
+        setBudgets(bList);
+      } else {
+        try {
+          const cached = JSON.parse(localStorage.getItem(templateKey) || '[]');
+          setBudgets(Array.isArray(cached) ? cached : []);
+        } catch {
+          setBudgets([]);
+        }
+      }
       setTransactions(txList);
     } catch (err) {
       console.error('Error fetching budget data:', err);
@@ -75,7 +98,7 @@ export default function BudgetPage() {
   const spendingMap = useMemo(() => {
     const map = {};
     transactions.forEach(tx => {
-      if (getYearMonth(tx.date) === currentYearMonth) {
+      if (isDateInCycle(tx.date, cycle)) {
         if (tx.type === 'expense' || tx.type === 'savings') {
           const cat = tx.category || 'Other';
           map[cat] = (map[cat] || 0) + (Number(tx.amount) || 0);
@@ -83,7 +106,7 @@ export default function BudgetPage() {
       }
     });
     return map;
-  }, [transactions, currentYearMonth]);
+  }, [transactions, cycle]);
 
   const budgetComparisonList = useMemo(() => {
     const budgetMap = {};
@@ -141,8 +164,25 @@ export default function BudgetPage() {
       {/* Top Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-white text-xl font-bold">Monthly Budget</h1>
-          <p className="text-muted text-xs">Cap limits & real-time spending tracking</p>
+          <div className="flex items-center gap-2">
+            <h1 className="text-white text-xl font-bold">Payday Budget</h1>
+            <label className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal/15 text-teal text-[11px] font-semibold cursor-pointer">
+              <span>Tgl</span>
+              <select
+                value={paydayDay}
+                onChange={handlePaydayChange}
+                className="bg-transparent outline-none cursor-pointer font-bold"
+                aria-label="Payday date"
+              >
+                {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                  <option key={d} value={d} className="bg-surface text-main">
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="text-muted text-xs">Cycle-based limits & auto-carry-over</p>
         </div>
         <div className="flex items-center gap-2">
           <ThemeToggle />

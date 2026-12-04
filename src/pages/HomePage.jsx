@@ -23,7 +23,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useTransactionModal } from '../contexts/TransactionModalContext';
 import { getWallets, getTransactions, getDebts, getBudgets, subscribeWallets } from '../lib/firebase';
-import { formatRupiah, formatDate, getYearMonth, SAVINGS_TARGET_CATEGORIES } from '../lib/utils';
+import { formatRupiah, formatDate, getYearMonth, getBudgetCycle, isDateInCycle, SAVINGS_TARGET_CATEGORIES } from '../lib/utils';
 import { toIdr, getStoredUsdRate, fetchLiveUsdRate } from '../lib/currency';
 import CategoryIcon from '../components/transaction/CategoryIcon';
 import EditTransactionModal from '../components/transaction/EditTransactionModal';
@@ -46,6 +46,7 @@ export default function HomePage() {
   const [editingTx,    setEditingTx]    = useState(null);
 
   const currentYearMonth = getYearMonth(new Date());
+  const budgetCycle = useMemo(() => getBudgetCycle(new Date()), []);
 
   useEffect(() => {
     fetchLiveUsdRate().then(setUsdRate);
@@ -69,12 +70,24 @@ export default function HomePage() {
       getWallets(user.uid),
       getTransactions(user.uid, { limitCount: 200 }),
       getDebts(user.uid),
-      getBudgets(user.uid, currentYearMonth),
+      getBudgets(user.uid, budgetCycle.cycleKey),
     ]).then(([wRes, txRes, dRes, bRes]) => {
       if (wRes.status === 'fulfilled') setWallets(wRes.value);
       if (txRes.status === 'fulfilled') setTransactions(txRes.value);
       if (dRes.status === 'fulfilled') setDebts(dRes.value);
-      if (bRes.status === 'fulfilled') setBudgets(bRes.value);
+      if (bRes.status === 'fulfilled') {
+        const bList = bRes.value;
+        if (bList.length > 0) {
+          setBudgets(bList);
+        } else {
+          try {
+            const cached = JSON.parse(localStorage.getItem(`zl_budget_template_${user.uid}`) || '[]');
+            setBudgets(Array.isArray(cached) ? cached : []);
+          } catch {
+            setBudgets([]);
+          }
+        }
+      }
       setLoading(false);
     });
 
@@ -132,8 +145,8 @@ export default function HomePage() {
     const items = [];
 
     const spendingMap = {};
-    currentMonthTxs.forEach(tx => {
-      if (tx.type === 'expense' || tx.type === 'savings') {
+    transactions.forEach(tx => {
+      if (isDateInCycle(tx.date, budgetCycle) && (tx.type === 'expense' || tx.type === 'savings')) {
         const cat = tx.category || 'Other';
         spendingMap[cat] = (spendingMap[cat] || 0) + (Number(tx.amount) || 0);
       }
