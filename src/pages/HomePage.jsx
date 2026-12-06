@@ -44,6 +44,7 @@ export default function HomePage() {
   );
   const [usdRate,      setUsdRate]      = useState(() => getStoredUsdRate());
   const [editingTx,    setEditingTx]    = useState(null);
+  const [showAllAttention, setShowAllAttention] = useState(false);
 
   const currentYearMonth = getYearMonth(new Date());
   const budgetCycle = useMemo(() => getBudgetCycle(new Date()), []);
@@ -400,11 +401,21 @@ export default function HomePage() {
               <AlertCircle size={15} className="text-amber-500 dark:text-amber-400" />
               Needs Attention ({attentionItems.length})
             </h2>
-            <span className="text-[11px] text-muted">Budget & Receivables</span>
+            {attentionItems.length > 2 ? (
+              <button
+                type="button"
+                onClick={() => setShowAllAttention(v => !v)}
+                className="text-teal text-xs font-semibold hover:underline cursor-pointer"
+              >
+                {showAllAttention ? 'Show less' : `View all (${attentionItems.length})`}
+              </button>
+            ) : (
+              <span className="text-[11px] text-muted">Budget & Receivables</span>
+            )}
           </div>
 
           <div className="space-y-2">
-            {attentionItems.map((item) => (
+            {(showAllAttention ? attentionItems : attentionItems.slice(0, 2)).map((item) => (
               <div
                 key={item.id}
                 onClick={() => navigate(item.link)}

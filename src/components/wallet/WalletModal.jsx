@@ -4,6 +4,7 @@
 import { useState, useEffect } from 'react';
 import { X, Check, Building2, Wallet, Smartphone, TrendingUp, Trash2, Plus } from 'lucide-react';
 import { addWallet, updateWallet, deleteWallet } from '../../lib/firebase';
+import { getStoredUsdRate } from '../../lib/currency';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import WalletLogo from './WalletLogo';
@@ -279,8 +280,21 @@ export default function WalletModal({ isOpen, onClose, walletToEdit, userId, onS
                     key={cur}
                     type="button"
                     onClick={() => {
+                      if (cur === currency) return;
+                      const rate = getStoredUsdRate() || 16000;
+                      if (balance) {
+                        const num = currency === 'USD'
+                          ? parseFloat(balance) || 0
+                          : parseInt(balance.replace(/\./g, ''), 10) || 0;
+                        if (num > 0) {
+                          if (cur === 'USD') {
+                            setBalance((num / rate).toFixed(2));
+                          } else {
+                            setBalance(String(Math.round(num * rate)));
+                          }
+                        }
+                      }
                       setCurrency(cur);
-                      setBalance('');
                     }}
                     className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
                       currency === cur

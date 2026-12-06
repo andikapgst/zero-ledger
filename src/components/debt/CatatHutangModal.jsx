@@ -5,13 +5,14 @@ import { useState, useEffect } from 'react';
 import { X, Check, HandCoins, AlertCircle, Calendar, User, FileText } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
-import { getWallets, createDebtAtomic } from '../../lib/firebase';
+import { getWallets, createDebtAtomic, updateDebt } from '../../lib/firebase';
 import { formatRupiah } from '../../lib/utils';
 import WalletPicker from '../wallet/WalletPicker';
 
-export default function CatatHutangModal({ isOpen, onClose, onSuccess, initialType = 'receivable' }) {
+export default function CatatHutangModal({ isOpen, onClose, onSuccess, initialType = 'receivable', debtToEdit = null }) {
   const { user } = useAuth();
   const toast = useToast();
+  const isEdit = Boolean(debtToEdit);
 
   const [type, setType]         = useState(initialType); // 'debt' | 'receivable'
   const [person, setPerson]     = useState('');
@@ -25,22 +26,30 @@ export default function CatatHutangModal({ isOpen, onClose, onSuccess, initialTy
 
   useEffect(() => {
     if (isOpen && user) {
-      setType(initialType || 'receivable');
-      setPerson('');
-      setAmount('');
-      setNote('');
-      setDueDate('');
+      if (debtToEdit) {
+        setType(debtToEdit.type || 'receivable');
+        setPerson(debtToEdit.person || '');
+        setAmount(debtToEdit.amount ? String(debtToEdit.amount) : '');
+        setNote(debtToEdit.note || '');
+        setDueDate(debtToEdit.dueDate ? String(debtToEdit.dueDate).slice(0, 10) : '');
+      } else {
+        setType(initialType || 'receivable');
+        setPerson('');
+        setAmount('');
+        setNote('');
+        setDueDate('');
+      }
       setError('');
 
       getWallets(user.uid).then(wList => {
         setWallets(wList);
-        if (wList.length > 0) {
+        if (wList.length > 0 && !debtToEdit) {
           const defaultW = wList.find(w => w.isDefault) || wList[0];
           setWalletId(defaultW.id);
         }
       });
     }
-  }, [isOpen, user, initialType]);
+  }, [isOpen, user, initialType, debtToEdit]);
 
   if (!isOpen) return null;
 
@@ -72,16 +81,25 @@ export default function CatatHutangModal({ isOpen, onClose, onSuccess, initialTy
     setError('');
 
     try {
-      await createDebtAtomic(user.uid, {
-        type,
-        person: person.trim(),
-        amount: numAmount,
-        note: note.trim(),
-        walletId: walletId || null,
-        dueDate: dueDate || null,
-      });
-
-      toast.success(type === 'debt' ? 'Debt record saved successfully!' : 'Loan record saved successfully!');
+      if (isEdit) {
+        await updateDebt(debtToEdit.id, {
+          person: person.trim(),
+          amount: numAmount,
+          note: note.trim(),
+          dueDate: dueDate || null,
+        });
+        toast.info('Debt record updated!');
+      } else {
+        await createDebtAtomic(user.uid, {
+          type,
+          person: person.trim(),
+          amount: numAmount,
+          note: note.trim(),
+          walletId: walletId || null,
+          dueDate: dueDate || null,
+        });
+        toast.success(type === 'debt' ? 'Debt record saved successfully!' : 'Loan record saved successfully!');
+      }
       if (onSuccess) onSuccess();
       onClose();
     } catch (err) {

@@ -13,6 +13,7 @@ import {
   User,
   Calendar,
   Trash2,
+  Pencil,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTransactionModal } from '../contexts/TransactionModalContext';
@@ -33,6 +34,7 @@ export default function HutangPage() {
 
   // Modals state
   const [catatModalOpen, setCatatModalOpen] = useState(false);
+  const [editingDebt, setEditingDebt]       = useState(null);
   const [settleModalOpen, setSettleModalOpen] = useState(false);
   const [selectedDebtForSettle, setSelectedDebtForSettle] = useState(null);
 
@@ -285,6 +287,18 @@ export default function HutangPage() {
                       Total: {formatRupiah(total)}
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingDebt(item);
+                      setCatatModalOpen(true);
+                    }}
+                    className="w-8 h-8 rounded-xl bg-subcard text-muted hover:text-teal flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                    title="Edit Debt"
+                    aria-label="Edit Debt"
+                  >
+                    <Pencil size={13} />
+                  </button>
                 </div>
 
                 {paid > 0 && !isLunas && (
@@ -348,9 +362,13 @@ export default function HutangPage() {
 
       <CatatHutangModal
         isOpen={catatModalOpen}
-        onClose={() => setCatatModalOpen(false)}
+        onClose={() => {
+          setCatatModalOpen(false);
+          setEditingDebt(null);
+        }}
         initialType={activeTab}
         onSuccess={fetchData}
+        debtToEdit={editingDebt}
       />
 
       <SettleHutangModal

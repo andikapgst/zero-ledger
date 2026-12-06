@@ -884,6 +884,14 @@ export async function settleDebtAtomic(uid, {
   });
 }
 
+export async function updateDebt(debtId, updates) {
+  const ref = doc(db, 'debts', debtId);
+  await updateDoc(ref, {
+    ...updates,
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function deleteDebt(debtId) {
   return deleteDoc(doc(db, 'debts', debtId));
 }
