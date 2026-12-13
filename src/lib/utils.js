@@ -198,3 +198,24 @@ export function isDateInCycle(txDate, cycle) {
   if (isNaN(d.getTime())) return false;
   return d >= cycle.start && d <= cycle.end;
 }
+
+// ── Custom Savings Goals / Pockets per User ────────────────────────────
+export function getCustomSavingsGoals(uid) {
+  const fallback = SAVINGS_TARGET_CATEGORIES.map(c => c.name);
+  if (!uid) return fallback;
+  try {
+    const raw = localStorage.getItem(`zl_savings_goals_${uid}`);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveCustomSavingsGoals(uid, goals) {
+  if (!uid) return;
+  const unique = [...new Set(goals.map(g => g.trim()).filter(Boolean))];
+  localStorage.setItem(`zl_savings_goals_${uid}`, JSON.stringify(unique));
+  return unique;
+}

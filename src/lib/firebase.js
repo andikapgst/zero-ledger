@@ -293,6 +293,19 @@ export async function recordTransactionAtomic(uid, data) {
       const wData = wDoc.data();
       const currentBalance = Number(wData.balance) || 0;
 
+      let toWalletName = null;
+      if (type === 'savings' && toWalletId && toWalletId !== walletId) {
+        const toRef = doc(db, 'wallets', toWalletId);
+        const toDoc = await transaction.get(toRef);
+        if (!toDoc.exists()) throw new Error('Wallet tujuan tabungan tidak ditemukan');
+        const toData = toDoc.data();
+        toWalletName = toData.name;
+        transaction.update(toRef, {
+          balance: (Number(toData.balance) || 0) + numAmount,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
       transaction.update(wRef, {
         balance: currentBalance - numAmount,
         updatedAt: serverTimestamp(),
@@ -305,7 +318,8 @@ export async function recordTransactionAtomic(uid, data) {
         amount: numAmount,
         walletId,
         walletName: wData.name,
-        toWalletId: null,
+        toWalletId: type === 'savings' && toWalletId && toWalletId !== walletId ? toWalletId : null,
+        ...(toWalletName ? { toWalletName } : {}),
         note: note.trim(),
         date: Timestamp.fromDate(date instanceof Date ? date : new Date(date)),
         createdAt: serverTimestamp(),

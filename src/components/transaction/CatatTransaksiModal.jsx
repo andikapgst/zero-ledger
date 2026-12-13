@@ -24,6 +24,8 @@ import {
   SAVINGS_TARGET_CATEGORIES,
   DEBT_CATEGORIES,
   formatRupiah,
+  getCustomSavingsGoals,
+  saveCustomSavingsGoals,
 } from '../../lib/utils';
 import CategoryIcon from './CategoryIcon';
 import WalletPicker from '../wallet/WalletPicker';
@@ -87,6 +89,9 @@ export default function CatatTransaksiModal() {
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [customGoals, setCustomGoals] = useState([]);
+  const [showAddGoal, setShowAddGoal] = useState(false);
+  const [newGoalName, setNewGoalName] = useState('');
 
   useEffect(() => {
     if (isModalOpen && user) {
@@ -98,6 +103,10 @@ export default function CatatTransaksiModal() {
       setAdminFee('');
       setDate(new Date().toISOString().split('T')[0]);
       setError('');
+      const goals = getCustomSavingsGoals(user.uid);
+      setCustomGoals(goals);
+      setShowAddGoal(false);
+      setNewGoalName('');
 
       getWallets(user.uid).then(wList => {
         setWallets(wList);
@@ -105,14 +114,14 @@ export default function CatatTransaksiModal() {
           const defaultW = wList.find(w => w.isDefault) || wList[0];
           setWalletId(defaultW.id);
           const secondW = wList.find(w => w.id !== defaultW.id);
-          if (secondW) setToWalletId(secondW.id);
+          setToWalletId(targetType === 'transfer' && secondW ? secondW.id : '');
         }
       });
 
       // Default category
       if (targetType === 'expense') setSelectedCategory(ZERO_BASED_EXPENSES[0].name);
       else if (targetType === 'income') setSelectedCategory(ZERO_BASED_INCOMES[0].name);
-      else if (targetType === 'savings') setSelectedCategory(SAVINGS_TARGET_CATEGORIES[0].name);
+      else if (targetType === 'savings') setSelectedCategory(goals[0] || SAVINGS_TARGET_CATEGORIES[0].name);
       else if (targetType === 'debt') setSelectedCategory(DEBT_CATEGORIES[0].name);
       else if (targetType === 'transfer') setSelectedCategory('Wallet Transfer');
     }
@@ -143,7 +152,13 @@ export default function CatatTransaksiModal() {
   let currentCategoryList = [];
   if (type === 'expense') currentCategoryList = ZERO_BASED_EXPENSES;
   else if (type === 'income') currentCategoryList = ZERO_BASED_INCOMES;
-  else if (type === 'savings') currentCategoryList = SAVINGS_TARGET_CATEGORIES;
+  else if (type === 'savings') {
+    currentCategoryList = customGoals.map((name) => ({
+      name,
+      icon: 'Target',
+      color: '#2DD4BF',
+    }));
+  }
   else if (type === 'debt') currentCategoryList = DEBT_CATEGORIES;
 
   const handleSave = async (e) => {
@@ -184,7 +199,7 @@ export default function CatatTransaksiModal() {
         amount: numAmount,
         category: selectedCategory,
         walletId,
-        toWalletId: type === 'transfer' ? toWalletId : null,
+        toWalletId: (type === 'transfer' || type === 'savings') ? (toWalletId || null) : null,
         adminFee: type === 'transfer' ? (parseInt(adminFee, 10) || 0) : 0,
         date: new Date(date),
         note,
@@ -337,7 +352,7 @@ export default function CatatTransaksiModal() {
               </div>
             </div>
           ) : (
-            <div>
+            <div className="space-y-3">
               <WalletPicker
                 label={type === 'income' ? 'Destination Wallet (Masuk ke)' : 'Source Wallet (Sumber Dana)'}
                 wallets={wallets}
@@ -345,6 +360,79 @@ export default function CatatTransaksiModal() {
                 onChange={setWalletId}
                 placeholder="Select Wallet"
               />
+
+              {type === 'savings' && (
+                <div className="p-3 bg-bg border border-bline rounded-2xl space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] text-muted font-medium">
+                      Destination Pocket / Wallet <span className="text-muted/60">(Optional)</span>
+                    </span>
+                    {toWalletId && (
+                      <button
+                        type="button"
+                        onClick={() => setToWalletId('')}
+                        className="text-[11px] text-teal hover:underline cursor-pointer"
+                      >
+                        Clear (Virtual Goal)
+                      </button>
+                    )}
+                  </div>
+                  <WalletPicker
+                    wallets={wallets}
+                    value={toWalletId}
+                    onChange={setToWalletId}
+                    disabledId={walletId}
+                    placeholder="None (Virtual Goal only)"
+                  />
+
+                  <div className="pt-1 border-t border-bline/50">
+                    {!showAddGoal ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowAddGoal(true)}
+                        className="text-teal text-xs font-semibold hover:underline cursor-pointer"
+                      >
+                        + Add Custom Savings Goal / Pocket
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={newGoalName}
+                          onChange={(e) => setNewGoalName(e.target.value)}
+                          placeholder="e.g. Tabungan Nikah, Liburan"
+                          className="flex-1 bg-surface border border-bline rounded-xl px-2.5 py-1.5 text-xs text-main outline-none focus:border-teal/50"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = newGoalName.trim();
+                            if (!trimmed) return;
+                            const updated = saveCustomSavingsGoals(user.uid, [...customGoals, trimmed]);
+                            setCustomGoals(updated);
+                            setSelectedCategory(trimmed);
+                            setNewGoalName('');
+                            setShowAddGoal(false);
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl bg-teal text-[#0B1215] text-xs font-bold cursor-pointer"
+                        >
+                          Add
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAddGoal(false);
+                            setNewGoalName('');
+                          }}
+                          className="px-2 py-1.5 rounded-xl bg-subcard text-muted text-xs cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

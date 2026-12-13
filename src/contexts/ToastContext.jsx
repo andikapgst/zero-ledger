@@ -115,9 +115,9 @@ export function ToastProvider({ children }) {
 
     const resolvedType = TOAST_VARIANTS[type] ? type : 'success';
     const resolvedTitle = title || {
-      success: 'Berhasil',
-      error: 'Gagal',
-      warning: 'Dihapus',
+      success: 'Completed',
+      error: 'Failed',
+      warning: 'Deleted',
       info: 'Info',
     }[resolvedType];
 
