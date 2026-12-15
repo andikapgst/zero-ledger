@@ -8,10 +8,12 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertTriangle,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
 import { useTransactionModal } from '../contexts/TransactionModalContext';
-import { getBudgets, getTransactions } from '../lib/firebase';
+import { getBudgets, getTransactions, saveMonthlyBudgets } from '../lib/firebase';
 import {
   formatRupiah,
   getBudgetCycle,
@@ -26,6 +28,7 @@ import ThemeToggle from '../components/layout/ThemeToggle';
 
 export default function BudgetPage() {
   const { user } = useAuth();
+  const toast = useToast();
   const { refreshTrigger } = useTransactionModal();
 
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -34,6 +37,7 @@ export default function BudgetPage() {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading]           = useState(true);
   const [modalOpen, setModalOpen]       = useState(false);
+  const [coveringCategory, setCoveringCategory] = useState(null);
 
   const cycle = useMemo(
     () => getBudgetCycle(selectedDate, paydayDay),
@@ -45,6 +49,45 @@ export default function BudgetPage() {
   const handlePaydayChange = (e) => {
     const updated = setPaydayDay(e.target.value);
     setPaydayDayState(updated);
+  };
+
+  const handleCoverFromEmergency = async (item) => {
+    if (!user || !item?.isOver) return;
+    setCoveringCategory(item.category);
+    try {
+      const existingMap = {};
+      budgets.forEach((b) => {
+        existingMap[b.category] = { id: b.id, limit: Number(b.limit) || 0 };
+      });
+
+      const updatedItems = ZERO_BASED_EXPENSES.map((cat) => {
+        const cur = existingMap[cat.name] || { limit: 0 };
+        let newLimit = cur.limit;
+        if (cat.name === item.category) {
+          newLimit = item.spent;
+        } else if (
+          (cat.name === 'Emergency Fund' || cat.name === 'Emergency Savings') &&
+          cur.limit > 0
+        ) {
+          newLimit = Math.max(0, cur.limit - item.overAmount);
+        }
+        return {
+          id: cur.id,
+          category: cat.name,
+          limit: newLimit,
+        };
+      });
+
+      await saveMonthlyBudgets(user.uid, currentYearMonth, updatedItems);
+      localStorage.setItem(`zl_budget_template_${user.uid}`, JSON.stringify(updatedItems));
+      toast.success(`Covered ${formatRupiah(item.overAmount)} for ${item.category} from Emergency Fund!`);
+      await fetchData();
+    } catch (err) {
+      console.error('Error covering overbudget:', err);
+      toast.error('Failed to cover overbudget');
+    } finally {
+      setCoveringCategory(null);
+    }
   };
 
   const fetchData = async () => {
@@ -338,6 +381,22 @@ export default function BudgetPage() {
                       )}
                     </div>
                   </div>
+
+                  {isOver && (
+                    <button
+                      type="button"
+                      onClick={() => handleCoverFromEmergency(item)}
+                      disabled={coveringCategory === item.category}
+                      className="mb-2.5 w-full py-1.5 px-3 rounded-xl bg-teal/10 hover:bg-teal/20 border border-teal/25 text-teal text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <ShieldCheck size={13} />
+                      <span>
+                        {coveringCategory === item.category
+                          ? 'Covering...'
+                          : `Cover ${formatRupiah(item.overAmount)} from Emergency Fund`}
+                      </span>
+                    </button>
+                  )}
 
                   {hasBudget ? (
                     <div>
