@@ -24,9 +24,10 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { usePinLock } from '../contexts/PinLockContext';
-import { getWallets, getTransactions } from '../lib/firebase';
+import { getWallets, getTransactions, getBudgets, getDebts } from '../lib/firebase';
 import { getStoredUsdRate, setStoredUsdRate, fetchLiveUsdRate } from '../lib/currency';
-import { formatRupiah } from '../lib/utils';
+import { formatRupiah, getBudgetCycle } from '../lib/utils';
+import { exportFinancialReportExcel } from '../lib/exportExcel';
 import ThemeToggle from '../components/layout/ThemeToggle';
 
 const HIDE_BALANCE_KEY = 'zl_hide_balance_default';
@@ -188,44 +189,43 @@ export default function ProfilePage() {
     toast.success(`Custom rate saved: 1 USD = ${formatRupiah(saved)}`);
   };
 
-  const handleExportCSV = async () => {
+  const handleExportExcel = async () => {
     if (!user?.uid || exporting) return;
     setExporting(true);
     try {
-      const txs = await getTransactions(user.uid, { limitCount: 1000 });
-      if (!txs.length) {
-        toast.info('No transactions to export yet.');
-        return;
-      }
+      const cycle = getBudgetCycle(new Date());
+      const [wRes, txRes, bRes, dRes] = await Promise.allSettled([
+        getWallets(user.uid),
+        getTransactions(user.uid, { limitCount: 1000 }),
+        getBudgets(user.uid, cycle.cycleKey),
+        getDebts(user.uid),
+      ]);
 
-      const headers = ['Date', 'Type', 'Category', 'Amount', 'Note'];
-      const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const rows = txs.map((tx) => {
-        const d = tx.date?.toDate ? tx.date.toDate() : new Date(tx.date || Date.now());
-        const isoDate = !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : '';
-        return [
-          escape(isoDate),
-          escape(tx.type),
-          escape(tx.category || '-'),
-          escape(tx.amount || 0),
-          escape(tx.note || ''),
-        ].join(',');
+      const wallets = wRes.status === 'fulfilled' ? wRes.value : [];
+      const txs = txRes.status === 'fulfilled' ? txRes.value : [];
+      let budgets = bRes.status === 'fulfilled' ? bRes.value : [];
+      if (budgets.length === 0) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(`zl_budget_template_${user.uid}`) || '[]');
+          if (Array.isArray(cached)) budgets = cached;
+        } catch {
+          budgets = [];
+        }
+      }
+      const debts = dRes.status === 'fulfilled' ? dRes.value : [];
+
+      const fileName = exportFinancialReportExcel({
+        displayName: currentName,
+        wallets,
+        transactions: txs,
+        budgets,
+        debts,
       });
 
-      const csv = [headers.join(','), ...rows].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `zero-ledger-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      toast.success(`Exported ${txs.length} transactions to CSV!`);
+      toast.success(`Financial report exported: ${fileName}`);
     } catch (err) {
-      console.error('CSV export error:', err);
-      toast.error('Failed to export transactions');
+      console.error('Excel export error:', err);
+      toast.error('Failed to export financial report');
     } finally {
       setExporting(false);
     }
@@ -539,9 +539,9 @@ export default function ProfilePage() {
           </button>
         </div>
 
-        {/* Export CSV */}
+        {/* Export Financial Report (Excel) */}
         <button
-          onClick={handleExportCSV}
+          onClick={handleExportExcel}
           disabled={exporting}
           className="w-full p-4 flex items-center justify-between gap-3 hover:bg-subcard/60 transition-colors cursor-pointer text-left disabled:opacity-50"
         >
@@ -551,10 +551,10 @@ export default function ProfilePage() {
             </div>
             <div>
               <p className="text-main text-sm font-semibold">
-                {exporting ? 'Exporting...' : 'Export Transactions (CSV)'}
+                {exporting ? 'Generating Excel...' : 'Export Financial Report (.xlsx)'}
               </p>
               <p className="text-muted text-[11px]">
-                Download your transaction history for Excel / backup
+                Multi-sheet Excel: Summary, Wallets, Transactions, Budget & Debts
               </p>
             </div>
           </div>
