@@ -354,26 +354,26 @@ export default function HomePage() {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                openModal('savings', { savingsAction: 'withdraw' });
-              }}
-              className="px-2.5 py-1.5 rounded-xl bg-subcard hover:bg-white/10 text-muted hover:text-main text-xs font-semibold transition-colors cursor-pointer"
-            >
-              Withdraw
-            </button>
+          <div className="flex flex-col gap-1.5 shrink-0 w-24">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 openModal('savings', { savingsAction: 'deposit' });
               }}
-              className="px-2.5 py-1.5 rounded-xl bg-teal/10 hover:bg-teal/20 text-teal text-xs font-semibold transition-colors cursor-pointer"
+              className="w-full px-2.5 py-1.5 rounded-xl bg-teal/10 hover:bg-teal/20 text-teal text-xs font-semibold transition-colors cursor-pointer"
             >
               + Save
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openModal('savings', { savingsAction: 'withdraw' });
+              }}
+              className="w-full px-2.5 py-1.5 rounded-xl bg-subcard hover:bg-white/10 text-muted hover:text-main text-xs font-semibold transition-colors cursor-pointer"
+            >
+              Withdraw
             </button>
           </div>
         </div>
