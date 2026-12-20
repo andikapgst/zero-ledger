@@ -200,7 +200,10 @@ export function exportFinancialReportExcel({
   ]);
   const totalSavings = transactions
     .filter((t) => t.type === 'savings' || (t.type === 'expense' && savingCategoryNames.has(t.category)))
-    .reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    .reduce((s, t) => {
+      const amt = Number(t.amount) || 0;
+      return s + (t.type === 'savings' && t.savingsAction === 'withdraw' ? -amt : amt);
+    }, 0);
 
   let totalReceivables = 0;
   let totalDebts = 0;
@@ -221,7 +224,7 @@ export function exportFinancialReportExcel({
       const amt = Number(tx.amount) || 0;
       if (tx.type === 'income') {
         cycleIncome += amt;
-      } else if (tx.type === 'expense' || tx.type === 'savings') {
+      } else if (tx.type === 'expense' || (tx.type === 'savings' && tx.savingsAction !== 'withdraw')) {
         cycleExpense += amt;
         const cat = tx.category || 'Other';
         cycleSpendingMap[cat] = (cycleSpendingMap[cat] || 0) + amt;

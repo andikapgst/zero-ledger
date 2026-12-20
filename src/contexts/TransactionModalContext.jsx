@@ -9,6 +9,7 @@ export function TransactionModalProvider({ children }) {
   const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeType, setActiveType] = useState('expense'); // 'income' | 'expense' | 'transfer' | 'savings' | 'debt'
+  const [modalOptions, setModalOptions] = useState({});
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   // Toggle or open/close quick popup menu
@@ -21,14 +22,16 @@ export function TransactionModalProvider({ children }) {
   };
 
   // Open specific full modal directly
-  const openModal = (type = 'expense') => {
+  const openModal = (type = 'expense', options = {}) => {
     setActiveType(type);
+    setModalOptions(options || {});
     setIsQuickMenuOpen(false);
     setIsModalOpen(true);
   };
 
   const closeModal = () => {
     setIsModalOpen(false);
+    setModalOptions({});
   };
 
   const notifyTransactionSaved = () => {
@@ -43,6 +46,7 @@ export function TransactionModalProvider({ children }) {
         closeQuickMenu,
         isModalOpen,
         activeType,
+        modalOptions,
         openModal,
         closeModal,
         notifyTransactionSaved,

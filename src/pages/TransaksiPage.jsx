@@ -497,6 +497,7 @@ function TransactionRow({ tx, onClick }) {
   const isIncome   = tx.type === 'income';
   const isTransfer = tx.type === 'transfer';
   const isSavings  = tx.type === 'savings';
+  const isSavingsWithdraw = isSavings && tx.savingsAction === 'withdraw';
   const isDebt     = tx.type === 'debt';
 
   let amountColor = 'text-red-400';
@@ -508,6 +509,9 @@ function TransactionRow({ tx, onClick }) {
   } else if (isTransfer) {
     amountColor = 'text-teal';
     sign = '';
+  } else if (isSavingsWithdraw) {
+    amountColor = 'text-teal';
+    sign = '+';
   } else if (isSavings) {
     amountColor = 'text-purple-400';
     sign = '-';
@@ -549,8 +553,12 @@ function TransactionRow({ tx, onClick }) {
               </span>
             )}
             {isSavings && (
-              <span className="px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 text-[9px] font-semibold">
-                Goal
+              <span className={`px-1.5 py-0.2 rounded text-[9px] font-semibold ${
+                isSavingsWithdraw
+                  ? 'bg-teal/20 text-teal'
+                  : 'bg-purple-500/20 text-purple-300'
+              }`}>
+                {isSavingsWithdraw ? 'Withdraw' : 'Goal'}
               </span>
             )}
           </div>

@@ -70,11 +70,12 @@ const TYPE_CONFIG = {
 
 export default function CatatTransaksiModal() {
   const { user } = useAuth();
-  const { isModalOpen, closeModal, activeType, notifyTransactionSaved } = useTransactionModal();
+  const { isModalOpen, closeModal, activeType, modalOptions, notifyTransactionSaved } = useTransactionModal();
   const toast = useToast();
 
   const [wallets, setWallets] = useState([]);
   const [type, setType] = useState('expense');
+  const [savingsAction, setSavingsAction] = useState('deposit'); // 'deposit' | 'withdraw'
   const [amount, setAmount] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [walletId, setWalletId] = useState('');
@@ -97,6 +98,7 @@ export default function CatatTransaksiModal() {
     if (isModalOpen && user) {
       const targetType = activeType || 'expense';
       setType(targetType);
+      setSavingsAction(modalOptions?.savingsAction === 'withdraw' ? 'withdraw' : 'deposit');
       setAmount('');
       setNote('');
       setDebtPerson('');
@@ -121,11 +123,11 @@ export default function CatatTransaksiModal() {
       // Default category
       if (targetType === 'expense') setSelectedCategory(ZERO_BASED_EXPENSES[0].name);
       else if (targetType === 'income') setSelectedCategory(ZERO_BASED_INCOMES[0].name);
-      else if (targetType === 'savings') setSelectedCategory(goals[0] || SAVINGS_TARGET_CATEGORIES[0].name);
+      else if (targetType === 'savings') setSelectedCategory(modalOptions?.savingsCategory || goals[0] || SAVINGS_TARGET_CATEGORIES[0].name);
       else if (targetType === 'debt') setSelectedCategory(DEBT_CATEGORIES[0].name);
       else if (targetType === 'transfer') setSelectedCategory('Wallet Transfer');
     }
-  }, [isModalOpen, user, activeType]);
+  }, [isModalOpen, user, activeType, modalOptions]);
 
   if (!isModalOpen) return null;
 
@@ -205,10 +207,13 @@ export default function CatatTransaksiModal() {
         note,
         debtPerson,
         debtType,
+        ...(type === 'savings' ? { savingsAction } : {}),
       });
 
       notifyTransactionSaved();
-      const label = TYPE_CONFIG[type]?.label || 'Transaction';
+      const label = type === 'savings'
+        ? (savingsAction === 'withdraw' ? 'Savings Withdrawal' : 'Savings Deposit')
+        : (TYPE_CONFIG[type]?.label || 'Transaction');
       toast.success(`${label} recorded successfully!`);
       closeModal();
     } catch (err) {
@@ -353,8 +358,41 @@ export default function CatatTransaksiModal() {
             </div>
           ) : (
             <div className="space-y-3">
+              {type === 'savings' && (
+                <div className="flex gap-2 p-1 bg-bg border border-bline rounded-2xl">
+                  <button
+                    type="button"
+                    onClick={() => setSavingsAction('deposit')}
+                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      savingsAction === 'deposit'
+                        ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                        : 'text-muted hover:text-main'
+                    }`}
+                  >
+                    + Save to Goal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSavingsAction('withdraw')}
+                    className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      savingsAction === 'withdraw'
+                        ? 'bg-teal/20 text-teal border border-teal/30'
+                        : 'text-muted hover:text-main'
+                    }`}
+                  >
+                    Withdraw to Wallet
+                  </button>
+                </div>
+              )}
+
               <WalletPicker
-                label={type === 'income' ? 'Destination Wallet (Masuk ke)' : 'Source Wallet (Sumber Dana)'}
+                label={
+                  type === 'income'
+                    ? 'Destination Wallet (Masuk ke)'
+                    : type === 'savings' && savingsAction === 'withdraw'
+                    ? 'Destination Wallet (Masuk ke, e.g. GoPay)'
+                    : 'Source Wallet (Sumber Dana)'
+                }
                 wallets={wallets}
                 value={walletId}
                 onChange={setWalletId}
@@ -365,7 +403,9 @@ export default function CatatTransaksiModal() {
                 <div className="p-3 bg-bg border border-bline rounded-2xl space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] text-muted font-medium">
-                      Destination Pocket / Wallet <span className="text-muted/60">(Optional)</span>
+                      {savingsAction === 'withdraw'
+                        ? 'Source Pocket Wallet (Optional)'
+                        : 'Destination Pocket / Wallet (Optional)'}
                     </span>
                     {toWalletId && (
                       <button
@@ -373,7 +413,7 @@ export default function CatatTransaksiModal() {
                         onClick={() => setToWalletId('')}
                         className="text-[11px] text-teal hover:underline cursor-pointer"
                       >
-                        Clear (Virtual Goal)
+                        Clear (Goal Only)
                       </button>
                     )}
                   </div>
@@ -382,7 +422,11 @@ export default function CatatTransaksiModal() {
                     value={toWalletId}
                     onChange={setToWalletId}
                     disabledId={walletId}
-                    placeholder="None (Virtual Goal only)"
+                    placeholder={
+                      savingsAction === 'withdraw'
+                        ? 'None (Deduct from Goal only)'
+                        : 'None (Virtual Goal only)'
+                    }
                   />
 
                   <div className="pt-1 border-t border-bline/50">

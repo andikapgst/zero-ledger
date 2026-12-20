@@ -215,6 +215,7 @@ export async function recordTransactionAtomic(uid, data) {
     note = '',
     debtPerson = '',
     debtType = 'debt', // 'debt' | 'receivable'
+    savingsAction = 'deposit', // 'deposit' | 'withdraw' (when type === 'savings')
     isPaid = false,
   } = data;
 
@@ -285,11 +286,16 @@ export async function recordTransactionAtomic(uid, data) {
 
     // ── 2. PENGELUARAN (EXPENSE) / TARGET TABUNGAN (SAVINGS) ────
     if (type === 'expense' || type === 'savings') {
-      if (!walletId) throw new Error('Pilih wallet sumber dana');
+      const isWithdraw = type === 'savings' && savingsAction === 'withdraw';
+      if (!walletId) {
+        throw new Error(isWithdraw ? 'Pilih wallet tujuan dana masuk' : 'Pilih wallet sumber dana');
+      }
       const wRef = doc(db, 'wallets', walletId);
       const wDoc = await transaction.get(wRef);
 
-      if (!wDoc.exists()) throw new Error('Wallet sumber dana tidak ditemukan');
+      if (!wDoc.exists()) {
+        throw new Error(isWithdraw ? 'Wallet tujuan tidak ditemukan' : 'Wallet sumber dana tidak ditemukan');
+      }
       const wData = wDoc.data();
       const currentBalance = Number(wData.balance) || 0;
 
@@ -297,23 +303,28 @@ export async function recordTransactionAtomic(uid, data) {
       if (type === 'savings' && toWalletId && toWalletId !== walletId) {
         const toRef = doc(db, 'wallets', toWalletId);
         const toDoc = await transaction.get(toRef);
-        if (!toDoc.exists()) throw new Error('Wallet tujuan tabungan tidak ditemukan');
+        if (!toDoc.exists()) {
+          throw new Error(isWithdraw ? 'Wallet sumber tabungan tidak ditemukan' : 'Wallet tujuan tabungan tidak ditemukan');
+        }
         const toData = toDoc.data();
         toWalletName = toData.name;
         transaction.update(toRef, {
-          balance: (Number(toData.balance) || 0) + numAmount,
+          balance: isWithdraw
+            ? (Number(toData.balance) || 0) - numAmount
+            : (Number(toData.balance) || 0) + numAmount,
           updatedAt: serverTimestamp(),
         });
       }
 
       transaction.update(wRef, {
-        balance: currentBalance - numAmount,
+        balance: isWithdraw ? currentBalance + numAmount : currentBalance - numAmount,
         updatedAt: serverTimestamp(),
       });
 
       transaction.set(newTxRef, {
         uid,
         type: type === 'savings' ? 'savings' : 'expense',
+        ...(type === 'savings' ? { savingsAction: isWithdraw ? 'withdraw' : 'deposit' } : {}),
         category: category || (type === 'savings' ? 'Target Tabungan' : 'Lainnya'),
         amount: numAmount,
         walletId,
@@ -485,6 +496,7 @@ export async function updateTransactionAtomic(txId, newData) {
     }
 
     // 1. Reverse old transaction impact
+    const oldIsSavingsWithdraw = type === 'savings' && oldTx.savingsAction === 'withdraw';
     if (type === 'transfer') {
       if (oldTx.walletId && walletState[oldTx.walletId]) {
         walletState[oldTx.walletId].balance += (oldAmt + oldFee);
@@ -496,8 +508,12 @@ export async function updateTransactionAtomic(txId, newData) {
       }
     } else if (type === 'expense' || type === 'savings') {
       if (oldTx.walletId && walletState[oldTx.walletId]) {
-        walletState[oldTx.walletId].balance += oldAmt;
+        walletState[oldTx.walletId].balance += oldIsSavingsWithdraw ? -oldAmt : oldAmt;
         walletState[oldTx.walletId].dirty = true;
+      }
+      if (type === 'savings' && oldTx.toWalletId && walletState[oldTx.toWalletId]) {
+        walletState[oldTx.toWalletId].balance += oldIsSavingsWithdraw ? oldAmt : -oldAmt;
+        walletState[oldTx.toWalletId].dirty = true;
       }
     } else if (type === 'income') {
       if (oldTx.walletId && walletState[oldTx.walletId]) {
@@ -522,8 +538,12 @@ export async function updateTransactionAtomic(txId, newData) {
     } else if (type === 'expense' || type === 'savings') {
       if (newWalletId && !walletState[newWalletId]) throw new Error('Wallet tidak ditemukan');
       if (newWalletId) {
-        walletState[newWalletId].balance -= newAmt;
+        walletState[newWalletId].balance += oldIsSavingsWithdraw ? newAmt : -newAmt;
         walletState[newWalletId].dirty = true;
+      }
+      if (type === 'savings' && newToWalletId && newToWalletId !== newWalletId && walletState[newToWalletId]) {
+        walletState[newToWalletId].balance += oldIsSavingsWithdraw ? -newAmt : newAmt;
+        walletState[newToWalletId].dirty = true;
       }
     } else if (type === 'income') {
       if (newWalletId && !walletState[newWalletId]) throw new Error('Wallet tidak ditemukan');
@@ -559,10 +579,12 @@ export async function updateTransactionAtomic(txId, newData) {
       category: newData.category ?? oldTx.category,
       walletId: newWalletId,
       walletName: newWalletId && walletState[newWalletId] ? walletState[newWalletId].name : (oldTx.walletName || null),
-      toWalletId: type === 'transfer' ? newToWalletId : null,
-      toWalletName: type === 'transfer' && newToWalletId && walletState[newToWalletId]
+      toWalletId: (type === 'transfer' || type === 'savings') && newToWalletId && newToWalletId !== newWalletId
+        ? newToWalletId
+        : null,
+      toWalletName: (type === 'transfer' || type === 'savings') && newToWalletId && newToWalletId !== newWalletId && walletState[newToWalletId]
         ? walletState[newToWalletId].name
-        : (oldTx.toWalletName || null),
+        : null,
       note: newData.note !== undefined ? String(newData.note).trim() : (oldTx.note || ''),
       date: nextDate,
       updatedAt: serverTimestamp(),
@@ -609,9 +631,16 @@ export async function deleteTransactionAtomic(txId) {
         });
       }
     } else if (oldTx.type === 'expense' || oldTx.type === 'savings') {
+      const isSavingsWithdraw = oldTx.type === 'savings' && oldTx.savingsAction === 'withdraw';
       if (oldTx.walletId && walletDocs[oldTx.walletId]) {
         transaction.update(walletDocs[oldTx.walletId].ref, {
-          balance: walletDocs[oldTx.walletId].balance + amt,
+          balance: walletDocs[oldTx.walletId].balance + (isSavingsWithdraw ? -amt : amt),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (oldTx.type === 'savings' && oldTx.toWalletId && walletDocs[oldTx.toWalletId]) {
+        transaction.update(walletDocs[oldTx.toWalletId].ref, {
+          balance: walletDocs[oldTx.toWalletId].balance + (isSavingsWithdraw ? amt : -amt),
           updatedAt: serverTimestamp(),
         });
       }
