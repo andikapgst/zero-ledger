@@ -79,7 +79,6 @@ export default function BudgetPage() {
       });
 
       await saveMonthlyBudgets(user.uid, currentYearMonth, updatedItems);
-      localStorage.setItem(`zl_budget_template_${user.uid}`, JSON.stringify(updatedItems));
       toast.success(`Covered ${formatRupiah(item.overAmount)} for ${item.category} from Emergency Fund!`);
       await fetchData();
     } catch (err) {
@@ -100,7 +99,9 @@ export default function BudgetPage() {
       ]);
       const templateKey = `zl_budget_template_${user.uid}`;
       if (bList.length > 0) {
-        localStorage.setItem(templateKey, JSON.stringify(bList));
+        if (!localStorage.getItem(templateKey)) {
+          localStorage.setItem(templateKey, JSON.stringify(bList));
+        }
         setBudgets(bList);
       } else {
         try {

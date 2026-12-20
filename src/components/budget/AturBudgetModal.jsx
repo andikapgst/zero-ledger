@@ -70,6 +70,7 @@ export default function AturBudgetModal({ isOpen, onClose, month, existingBudget
       }));
 
       await saveMonthlyBudgets(user.uid, month, itemsToSave);
+      localStorage.setItem(`zl_budget_template_${user.uid}`, JSON.stringify(itemsToSave));
       toast.success(`Budget caps for ${month} saved successfully!`);
       if (onSuccess) onSuccess();
       onClose();
