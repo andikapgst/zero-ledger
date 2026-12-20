@@ -57,7 +57,10 @@ export default function BudgetPage() {
     try {
       const existingMap = {};
       budgets.forEach((b) => {
-        existingMap[b.category] = { id: b.id, limit: Number(b.limit) || 0 };
+        existingMap[b.category] = {
+          id: b.month === currentYearMonth && !b.isTemplate ? b.id : null,
+          limit: Number(b.limit) || 0,
+        };
       });
 
       const updatedItems = ZERO_BASED_EXPENSES.map((cat) => {
@@ -100,13 +103,17 @@ export default function BudgetPage() {
       const templateKey = `zl_budget_template_${user.uid}`;
       if (bList.length > 0) {
         if (!localStorage.getItem(templateKey)) {
-          localStorage.setItem(templateKey, JSON.stringify(bList));
+          const cleanTemplate = bList.map(({ category, limit }) => ({ category, limit: Number(limit) || 0 }));
+          localStorage.setItem(templateKey, JSON.stringify(cleanTemplate));
         }
         setBudgets(bList);
       } else {
         try {
           const cached = JSON.parse(localStorage.getItem(templateKey) || '[]');
-          setBudgets(Array.isArray(cached) ? cached : []);
+          const cleanCached = Array.isArray(cached)
+            ? cached.map(({ category, limit }) => ({ id: null, category, limit: Number(limit) || 0, isTemplate: true }))
+            : [];
+          setBudgets(cleanCached);
         } catch {
           setBudgets([]);
         }

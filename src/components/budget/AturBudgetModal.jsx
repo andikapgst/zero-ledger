@@ -22,7 +22,8 @@ export default function AturBudgetModal({ isOpen, onClose, month, existingBudget
       const initialMap = {};
       const existingMap = {};
       existingBudgets.forEach(b => {
-        existingMap[b.category] = { id: b.id, limit: b.limit };
+        const isSameMonth = !b.isTemplate && b.month === month;
+        existingMap[b.category] = { id: isSameMonth ? b.id : null, limit: b.limit };
       });
 
       ZERO_BASED_EXPENSES.forEach(cat => {
@@ -70,7 +71,8 @@ export default function AturBudgetModal({ isOpen, onClose, month, existingBudget
       }));
 
       await saveMonthlyBudgets(user.uid, month, itemsToSave);
-      localStorage.setItem(`zl_budget_template_${user.uid}`, JSON.stringify(itemsToSave));
+      const cleanTemplate = itemsToSave.map(({ category, limit }) => ({ category, limit }));
+      localStorage.setItem(`zl_budget_template_${user.uid}`, JSON.stringify(cleanTemplate));
       toast.success(`Budget caps for ${month} saved successfully!`);
       if (onSuccess) onSuccess();
       onClose();
