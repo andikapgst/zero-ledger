@@ -115,7 +115,7 @@ export default function HomePage() {
 
   const expenseMonth = useMemo(() => {
     return currentMonthTxs
-      .filter(t => t.type === 'expense' || (t.type === 'savings' && t.savingsAction !== 'withdraw'))
+      .filter(t => t.type === 'expense' || (t.type === 'savings' && t.savingsAction !== 'withdraw' && !t.skipWalletDeduct))
       .reduce((s, t) => s + (Number(t.amount) || 0), 0);
   }, [currentMonthTxs]);
 

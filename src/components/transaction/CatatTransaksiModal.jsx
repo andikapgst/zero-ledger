@@ -76,6 +76,7 @@ export default function CatatTransaksiModal() {
   const [wallets, setWallets] = useState([]);
   const [type, setType] = useState('expense');
   const [savingsAction, setSavingsAction] = useState('deposit'); // 'deposit' | 'withdraw'
+  const [skipWalletDeduct, setSkipWalletDeduct] = useState(false);
   const [amount, setAmount] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [walletId, setWalletId] = useState('');
@@ -99,6 +100,7 @@ export default function CatatTransaksiModal() {
       const targetType = activeType || 'expense';
       setType(targetType);
       setSavingsAction(modalOptions?.savingsAction === 'withdraw' ? 'withdraw' : 'deposit');
+      setSkipWalletDeduct(false);
       setAmount('');
       setNote('');
       setDebtPerson('');
@@ -186,7 +188,8 @@ export default function CatatTransaksiModal() {
         return;
       }
     } else {
-      if (!walletId) {
+      const isOpeningSavings = type === 'savings' && savingsAction === 'deposit' && skipWalletDeduct;
+      if (!isOpeningSavings && !walletId) {
         setError('Please select a wallet');
         return;
       }
@@ -207,7 +210,7 @@ export default function CatatTransaksiModal() {
         note,
         debtPerson,
         debtType,
-        ...(type === 'savings' ? { savingsAction } : {}),
+        ...(type === 'savings' ? { savingsAction, skipWalletDeduct: savingsAction === 'deposit' && skipWalletDeduct } : {}),
       });
 
       notifyTransactionSaved();
@@ -385,49 +388,74 @@ export default function CatatTransaksiModal() {
                 </div>
               )}
 
-              <WalletPicker
-                label={
-                  type === 'income'
-                    ? 'Destination Wallet (Masuk ke)'
-                    : type === 'savings' && savingsAction === 'withdraw'
-                    ? 'Destination Wallet (Masuk ke, e.g. GoPay)'
-                    : 'Source Wallet (Sumber Dana)'
-                }
-                wallets={wallets}
-                value={walletId}
-                onChange={setWalletId}
-                placeholder="Select Wallet"
-              />
+              {type === 'savings' && savingsAction === 'deposit' && (
+                <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-2xl bg-bg border border-bline cursor-pointer hover:border-teal/40 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={skipWalletDeduct}
+                    onChange={(e) => setSkipWalletDeduct(e.target.checked)}
+                    className="accent-teal w-4 h-4 rounded cursor-pointer shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-main leading-tight">
+                      Existing savings / opening balance
+                    </p>
+                    <p className="text-[10px] text-muted leading-tight mt-0.5">
+                      Accumulate to goal without deducting your current wallet balance
+                    </p>
+                  </div>
+                </label>
+              )}
+
+              {!(type === 'savings' && savingsAction === 'deposit' && skipWalletDeduct) && (
+                <WalletPicker
+                  label={
+                    type === 'income'
+                      ? 'Destination Wallet (Masuk ke)'
+                      : type === 'savings' && savingsAction === 'withdraw'
+                      ? 'Destination Wallet (Masuk ke, e.g. GoPay)'
+                      : 'Source Wallet (Sumber Dana)'
+                  }
+                  wallets={wallets}
+                  value={walletId}
+                  onChange={setWalletId}
+                  placeholder="Select Wallet"
+                />
+              )}
 
               {type === 'savings' && (
                 <div className="p-3 bg-bg border border-bline rounded-2xl space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-muted font-medium">
-                      {savingsAction === 'withdraw'
-                        ? 'Source Pocket Wallet (Optional)'
-                        : 'Destination Pocket / Wallet (Optional)'}
-                    </span>
-                    {toWalletId && (
-                      <button
-                        type="button"
-                        onClick={() => setToWalletId('')}
-                        className="text-[11px] text-teal hover:underline cursor-pointer"
-                      >
-                        Clear (Goal Only)
-                      </button>
-                    )}
-                  </div>
-                  <WalletPicker
-                    wallets={wallets}
-                    value={toWalletId}
-                    onChange={setToWalletId}
-                    disabledId={walletId}
-                    placeholder={
-                      savingsAction === 'withdraw'
-                        ? 'None (Deduct from Goal only)'
-                        : 'None (Virtual Goal only)'
-                    }
-                  />
+                  {!(savingsAction === 'deposit' && skipWalletDeduct) && (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] text-muted font-medium">
+                          {savingsAction === 'withdraw'
+                            ? 'Source Pocket Wallet (Optional)'
+                            : 'Destination Pocket / Wallet (Optional)'}
+                        </span>
+                        {toWalletId && (
+                          <button
+                            type="button"
+                            onClick={() => setToWalletId('')}
+                            className="text-[11px] text-teal hover:underline cursor-pointer"
+                          >
+                            Clear (Goal Only)
+                          </button>
+                        )}
+                      </div>
+                      <WalletPicker
+                        wallets={wallets}
+                        value={toWalletId}
+                        onChange={setToWalletId}
+                        disabledId={walletId}
+                        placeholder={
+                          savingsAction === 'withdraw'
+                            ? 'None (Deduct from Goal only)'
+                            : 'None (Virtual Goal only)'
+                        }
+                      />
+                    </>
+                  )}
 
                   <div className="pt-1 border-t border-bline/50">
                     {!showAddGoal ? (
@@ -555,7 +583,12 @@ export default function CatatTransaksiModal() {
         <div className="px-5 sm:px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 border-t border-bline">
           <button
             onClick={handleSave}
-            disabled={saving || !amount || parseInt(amount, 10) <= 0 || !walletId}
+            disabled={
+              saving ||
+              !amount ||
+              parseInt(amount, 10) <= 0 ||
+              (!(type === 'savings' && savingsAction === 'deposit' && skipWalletDeduct) && !walletId)
+            }
             className="w-full py-3.5 px-4 rounded-2xl bg-teal text-[#0B1215] font-bold text-sm shadow-lg shadow-teal/30 hover:opacity-95 active:scale-[0.99] transition-all flex items-center justify-center gap-2 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
           >
             <Check size={18} className="stroke-[2.5]" />

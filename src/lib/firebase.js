@@ -216,6 +216,7 @@ export async function recordTransactionAtomic(uid, data) {
     debtPerson = '',
     debtType = 'debt', // 'debt' | 'receivable'
     savingsAction = 'deposit', // 'deposit' | 'withdraw' (when type === 'savings')
+    skipWalletDeduct = false,
     isPaid = false,
   } = data;
 
@@ -287,6 +288,27 @@ export async function recordTransactionAtomic(uid, data) {
     // ── 2. PENGELUARAN (EXPENSE) / TARGET TABUNGAN (SAVINGS) ────
     if (type === 'expense' || type === 'savings') {
       const isWithdraw = type === 'savings' && savingsAction === 'withdraw';
+      const isOpeningBalance = type === 'savings' && !isWithdraw && Boolean(skipWalletDeduct);
+
+      if (isOpeningBalance) {
+        transaction.set(newTxRef, {
+          uid,
+          type: 'savings',
+          savingsAction: 'deposit',
+          skipWalletDeduct: true,
+          category: category || 'Target Tabungan',
+          amount: numAmount,
+          walletId: null,
+          walletName: 'Existing Savings',
+          toWalletId: null,
+          note: note.trim(),
+          date: Timestamp.fromDate(date instanceof Date ? date : new Date(date)),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return { txId: newTxRef.id };
+      }
+
       if (!walletId) {
         throw new Error(isWithdraw ? 'Pilih wallet tujuan dana masuk' : 'Pilih wallet sumber dana');
       }
@@ -497,6 +519,7 @@ export async function updateTransactionAtomic(txId, newData) {
 
     // 1. Reverse old transaction impact
     const oldIsSavingsWithdraw = type === 'savings' && oldTx.savingsAction === 'withdraw';
+    const oldSkipWallet = type === 'savings' && Boolean(oldTx.skipWalletDeduct);
     if (type === 'transfer') {
       if (oldTx.walletId && walletState[oldTx.walletId]) {
         walletState[oldTx.walletId].balance += (oldAmt + oldFee);
@@ -507,11 +530,11 @@ export async function updateTransactionAtomic(txId, newData) {
         walletState[oldTx.toWalletId].dirty = true;
       }
     } else if (type === 'expense' || type === 'savings') {
-      if (oldTx.walletId && walletState[oldTx.walletId]) {
+      if (!oldSkipWallet && oldTx.walletId && walletState[oldTx.walletId]) {
         walletState[oldTx.walletId].balance += oldIsSavingsWithdraw ? -oldAmt : oldAmt;
         walletState[oldTx.walletId].dirty = true;
       }
-      if (type === 'savings' && oldTx.toWalletId && walletState[oldTx.toWalletId]) {
+      if (!oldSkipWallet && type === 'savings' && oldTx.toWalletId && walletState[oldTx.toWalletId]) {
         walletState[oldTx.toWalletId].balance += oldIsSavingsWithdraw ? oldAmt : -oldAmt;
         walletState[oldTx.toWalletId].dirty = true;
       }
@@ -536,14 +559,16 @@ export async function updateTransactionAtomic(txId, newData) {
       walletState[newToWalletId].balance += newAmt;
       walletState[newToWalletId].dirty = true;
     } else if (type === 'expense' || type === 'savings') {
-      if (newWalletId && !walletState[newWalletId]) throw new Error('Wallet tidak ditemukan');
-      if (newWalletId) {
-        walletState[newWalletId].balance += oldIsSavingsWithdraw ? newAmt : -newAmt;
-        walletState[newWalletId].dirty = true;
-      }
-      if (type === 'savings' && newToWalletId && newToWalletId !== newWalletId && walletState[newToWalletId]) {
-        walletState[newToWalletId].balance += oldIsSavingsWithdraw ? -newAmt : newAmt;
-        walletState[newToWalletId].dirty = true;
+      if (!oldSkipWallet) {
+        if (newWalletId && !walletState[newWalletId]) throw new Error('Wallet tidak ditemukan');
+        if (newWalletId) {
+          walletState[newWalletId].balance += oldIsSavingsWithdraw ? newAmt : -newAmt;
+          walletState[newWalletId].dirty = true;
+        }
+        if (type === 'savings' && newToWalletId && newToWalletId !== newWalletId && walletState[newToWalletId]) {
+          walletState[newToWalletId].balance += oldIsSavingsWithdraw ? -newAmt : newAmt;
+          walletState[newToWalletId].dirty = true;
+        }
       }
     } else if (type === 'income') {
       if (newWalletId && !walletState[newWalletId]) throw new Error('Wallet tidak ditemukan');
@@ -632,13 +657,14 @@ export async function deleteTransactionAtomic(txId) {
       }
     } else if (oldTx.type === 'expense' || oldTx.type === 'savings') {
       const isSavingsWithdraw = oldTx.type === 'savings' && oldTx.savingsAction === 'withdraw';
-      if (oldTx.walletId && walletDocs[oldTx.walletId]) {
+      const isOpeningBalance = oldTx.type === 'savings' && Boolean(oldTx.skipWalletDeduct);
+      if (!isOpeningBalance && oldTx.walletId && walletDocs[oldTx.walletId]) {
         transaction.update(walletDocs[oldTx.walletId].ref, {
           balance: walletDocs[oldTx.walletId].balance + (isSavingsWithdraw ? -amt : amt),
           updatedAt: serverTimestamp(),
         });
       }
-      if (oldTx.type === 'savings' && oldTx.toWalletId && walletDocs[oldTx.toWalletId]) {
+      if (!isOpeningBalance && oldTx.type === 'savings' && oldTx.toWalletId && walletDocs[oldTx.toWalletId]) {
         transaction.update(walletDocs[oldTx.toWalletId].ref, {
           balance: walletDocs[oldTx.toWalletId].balance + (isSavingsWithdraw ? amt : -amt),
           updatedAt: serverTimestamp(),
